@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ytmusic-dl"
+version = "0.1.0"
+description = "Download YouTube Music playlists in the format and bitrate you choose"
+requires-python = ">=3.9"
+dependencies = ["yt-dlp>=2025.1.15", "mutagen>=1.47"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+ytmusic-dl = "ytmusic_dl.cli:main"
+
+[project.gui-scripts]
+ytmusic-dl-gui = "ytmusic_dl.gui:main"
+
+[tool.setuptools]
+packages = ["ytmusic_dl"]
