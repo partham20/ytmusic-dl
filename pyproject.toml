@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ytmusic-dl"
-version = "0.1.0"
-description = "Download YouTube Music playlists in the format and bitrate you choose"
-requires-python = ">=3.9"
-dependencies = ["yt-dlp>=2025.1.15", "mutagen>=1.47"]
+version = "0.2.0"
+description = "Download from Spotify, YouTube and YouTube Music in the format and bitrate you choose"
+requires-python = ">=3.10"
+dependencies = ["yt-dlp>=2025.1.15", "mutagen>=1.47", "spotdl>=4.2", "tomli>=2; python_version<\"3.11\""]
 
 [project.optional-dependencies]
 test = ["pytest"]

@@ -10,7 +10,10 @@ import subprocess
 
 import pytest
 
-from ytmusic_dl.core import Settings, make_ydl
+from ytmusic_dl.core import Settings
+from ytmusic_dl.youtube import make_ydl
+
+PL_URL = "https://music.youtube.com/playlist?list=PLtest"
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
 
@@ -51,7 +54,7 @@ def playlist(tmp_path_factory):
 
 
 def run(playlist, tmp_path, **kw):
-    with make_ydl(Settings("x", outdir=str(tmp_path), quiet=True, **kw), enable_file_urls=True) as ydl:
+    with make_ydl(Settings(PL_URL, outdir=str(tmp_path), quiet=True, **kw), enable_file_urls=True) as ydl:
         ydl.process_ie_result(dict(playlist), download=True)
     return sorted((tmp_path / "My Mix").iterdir())
 
@@ -92,3 +95,10 @@ def test_best_keeps_source_stream_and_cover(playlist, tmp_path):
     assert 140_000 < int(info["format"]["bit_rate"]) < 200_000
     from mutagen import File
     assert File(files[0]).get("metadata_block_picture")  # cover embedded
+
+
+def test_single_song_has_no_playlist_folder(playlist, tmp_path):
+    song = {k: v for k, v in playlist["entries"][0].items() if not k.startswith("playlist") and k != "__last_playlist_index"}
+    with make_ydl(Settings("https://music.youtube.com/watch?v=id1", outdir=str(tmp_path), quiet=True, fmt="mp3"), enable_file_urls=True) as ydl:
+        ydl.process_ie_result(song, download=True)
+    assert [f.name for f in tmp_path.iterdir() if not f.name.startswith(".")] == ["Artist 1 - Song One.mp3"]
