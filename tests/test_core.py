@@ -1,7 +1,8 @@
 import pytest
 
 from ytmusic_dl.cli import parse
-from ytmusic_dl.core import FORMATS, OptionError, Settings, build_options, check
+from ytmusic_dl.core import FORMATS, OptionError, Settings, check
+from ytmusic_dl.youtube import build_options
 
 URL = "https://music.youtube.com/playlist?list=PLx"
 
@@ -53,11 +54,19 @@ def test_bad_input_rejected(fmt, br):
 
 def test_archive_is_per_format_and_bitrate(tmp_path):
     opts = build_options(Settings(URL, fmt="opus", bitrate="128", outdir=str(tmp_path)))
-    assert opts["download_archive"].endswith(".ytmusic-dl-opus-128.txt")
+    assert opts["download_archive"].endswith(".ytmusic-dl-youtube-opus-128.txt")
     assert "download_archive" not in build_options(Settings(URL, archive=False))
 
 
 def test_cli_parses():
-    s = parse([URL, "-f", "flac", "-o", "out", "--no-cover", "--cookies-from-browser", "firefox"])
+    s = parse([URL, "-f", "flac", "-o", "out", "--no-cover", "--cookies-from-browser", "firefox", "--config", "/nonexistent"], env={})
     assert (s.fmt, s.outdir, s.cover) == ("flac", "out", False)
     assert build_options(s)["cookiesfrombrowser"] == ("firefox",)
+
+
+def test_youtube_layout_from_link():
+    from ytmusic_dl.youtube import PLAYLIST_TEMPLATE, SONG_TEMPLATE, template_for
+    assert template_for(Settings(URL)) == PLAYLIST_TEMPLATE
+    assert template_for(Settings("https://www.youtube.com/watch?v=a&list=PLx")) == PLAYLIST_TEMPLATE
+    assert template_for(Settings("https://youtu.be/abc")) == SONG_TEMPLATE
+    assert template_for(Settings("https://music.youtube.com/watch?v=abc")) == SONG_TEMPLATE
