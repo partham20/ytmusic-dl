@@ -5,13 +5,19 @@ A desktop window for [ytmusic-dl](../README.md): paste a Spotify, YouTube or You
 track download. Tags and cover art come from ytmusic-dl; this app adds **lyrics**.
 
 Built with [egui](https://github.com/emilk/egui): one small native program on Windows and Linux,
-no browser engine or runtime to install.
+no browser engine or runtime to install. Windows 11 style look with light and dark themes.
+
+![Downloads page, dark theme](docs/screenshot-dark.png)
+
+| Light theme | Settings |
+|---|---|
+| ![Light theme](docs/screenshot-light.png) | ![Settings](docs/settings-dark.png) |
 
 ## Needs
 
 - `ytmusic-dl` itself: `pip install git+https://github.com/partham20/ytmusic-dl`
-  (the app finds it next to itself, on PATH, or as `python -m ytmusic_dl`; or set the path in ⚙ Settings)
-- `ffmpeg` on PATH (Windows: `winget install Gyan.FFmpeg`), or its folder in ⚙ Settings
+  (the app finds it next to itself, on PATH, or as `python -m ytmusic_dl`; or set the path in Settings › Advanced)
+- `ffmpeg` on PATH (Windows: `winget install Gyan.FFmpeg`), or its folder in Settings › Advanced
 
 ## Get it
 
@@ -26,8 +32,10 @@ no browser engine or runtime to install.
 | Formats | mp3, m4a/aac, opus, ogg, flac, wav; bitrate `best` or 64–320 kbps |
 | Tags | title, artist, album, track number, year, square cover art (from ytmusic-dl) |
 | Lyrics | [LRCLIB](https://lrclib.net) first (free, open, synced): a `.lrc` file next to the song + the lyrics tag inside it |
-| Musixmatch | optional fallback with **your own** API key (⚙ Settings). Free keys give only part of each song's lyrics; synced needs a paid plan |
+| Musixmatch | optional fallback with **your own** API key (Settings › Lyrics). Free keys give only part of each song's lyrics; synced needs a paid plan |
 | Re-runs | "Skip songs already in folder" keeps a playlist in sync (ytmusic-dl's archive) |
+| Layout | Downloads page with progress cards, tracks grouped as Downloading / Waiting / Saved / Failed, and a details pane (file, album, lyrics, Show in folder) |
+| Link argument | `ytmusic-dl-gui <link>` starts that download straight away |
 | Settings | saved automatically (`%APPDATA%\ytmusic-dl-gui\settings.json`, `~/.config/ytmusic-dl-gui/`) |
 
 Embedded lyrics are plain text by default (every player shows them); tick "embed synced" to put
@@ -36,7 +44,7 @@ the timestamped LRC text in the tag instead (Poweramp, MusicBee and foobar2000 s
 ## How it talks to ytmusic-dl
 
 It runs `ytmusic-dl --events …` and reads lines starting with `@ytmd ` (JSON: `start`, `progress`,
-`done`, `error`). Every other line goes to the Log panel. See `src/engine.rs`.
+`done`, `error`). Every other line goes to the Log tab. If the installed ytmusic-dl is too old for `--events`, the app says so and shows the reinstall command. See `src/engine.rs`.
 
 ## Tests
 

@@ -1,6 +1,6 @@
 [package]
 name = "ytmusic-dl-gui"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Desktop app for YouTube Music / YouTube downloads with tags, cover art and lyrics (yt-dlp + ffmpeg underneath)"
 license = "MIT"

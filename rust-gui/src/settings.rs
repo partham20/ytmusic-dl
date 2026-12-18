@@ -52,6 +52,8 @@ pub struct Settings {
     pub ffmpeg_dir: String,
     /// Extra ytmusic-dl arguments (space separated), e.g. `--cookies cookies.txt`.
     pub extra_args: String,
+    /// "system", "dark" or "light".
+    pub theme: String,
 }
 
 impl Default for Settings {
@@ -75,6 +77,7 @@ impl Default for Settings {
             program: String::new(),
             ffmpeg_dir: String::new(),
             extra_args: String::new(),
+            theme: "system".into(),
         }
     }
 }
