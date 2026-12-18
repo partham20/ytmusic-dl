@@ -1,15 +1,19 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod convert_page;
 mod theme;
 
 use eframe::egui::{
     self, text::LayoutJob, Align, Align2, Color32, CornerRadius, FontId, Layout, Margin, RichText,
     Sense, Stroke, TextFormat, Ui, Vec2,
 };
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
 use theme::{card, palette, pill, primary_button, segmented, semibold, toggle};
 use ytmd::engine::{self, Event, Job};
 use ytmd::settings::{Settings, BITRATES, BROWSERS, FORMATS};
+use ytmd::{convert, tools};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(windows)]
@@ -44,6 +48,7 @@ struct Row {
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
     Downloads,
+    Convert,
     Settings,
     Log,
     About,
@@ -74,6 +79,15 @@ impl Banner {
     }
 }
 
+/// First-run ffmpeg download, shared with its thread.
+#[derive(Default)]
+struct Setup {
+    running: bool,
+    done: u64,
+    total: u64,
+    error: Option<String>,
+}
+
 struct App {
     s: Settings,
     saved: Settings,
@@ -89,6 +103,13 @@ struct App {
     show_details: bool,
     collapsed: [bool; 4],
     old_cli: bool,
+    setup: Arc<Mutex<Setup>>,
+    conv: Vec<convert::Item>,
+    conv_rx: Option<Receiver<(usize, convert::State)>>,
+    conv_scan: Option<Receiver<Vec<convert::Item>>>,
+    conv_thread: Option<std::thread::JoinHandle<()>>,
+    conv_stop: Arc<AtomicBool>,
+    conv_banner: Option<Banner>,
 }
 
 impl App {
@@ -111,7 +132,27 @@ impl App {
             show_details: true,
             collapsed: [false; 4],
             old_cli: false,
+            setup: Arc::default(),
+            conv: Vec::new(),
+            conv_rx: None,
+            conv_scan: None,
+            conv_thread: None,
+            conv_stop: Arc::default(),
+            conv_banner: None,
         };
+        // Debug builds only: fill the Convert list from a folder, for screenshots.
+        #[cfg(debug_assertions)]
+        if let Some(d) = std::env::var_os("YTMD_DEMO_CONVERT") {
+            app.conv = convert::scan(&[d.into()]);
+            app.tab = Tab::Convert;
+        }
+        // First run on Windows: fetch the latest ffmpeg into the app's own folder.
+        if tools::can_download()
+            && tools::own_ffmpeg().is_none()
+            && app.s.ffmpeg_dir.trim().is_empty()
+        {
+            app.get_ffmpeg(&cc.egui_ctx);
+        }
         // `ytmusic-dl-gui <link>` starts downloading that link right away.
         if url.is_some() {
             app.start(&cc.egui_ctx);
@@ -150,8 +191,108 @@ impl App {
         }
     }
 
+    fn get_ffmpeg(&mut self, ctx: &egui::Context) {
+        {
+            let mut st = self.setup.lock().unwrap();
+            if st.running {
+                return;
+            }
+            *st = Setup {
+                running: true,
+                ..Default::default()
+            };
+        }
+        let (setup, c) = (self.setup.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let r = tools::download_ffmpeg(&|done, total| {
+                if let Ok(mut st) = setup.lock() {
+                    st.done = done;
+                    st.total = total;
+                }
+                c.request_repaint();
+            });
+            if let Ok(mut st) = setup.lock() {
+                st.running = false;
+                st.error = r.err();
+            }
+            c.request_repaint();
+        });
+    }
+
+    /// ffmpeg is available and not being set up right now.
+    fn ffmpeg_ready(&self) -> bool {
+        !self.setup.lock().map(|s| s.running).unwrap_or(false)
+            && tools::ffmpeg_dir(&self.s).is_some()
+    }
+
+    /// The first-run ffmpeg card: progress, or what to do when ffmpeg is missing.
+    fn setup_card(&mut self, ui: &mut Ui) {
+        let (running, done, total, error) = {
+            let st = self.setup.lock().unwrap();
+            (st.running, st.done, st.total, st.error.clone())
+        };
+        let have = tools::ffmpeg_dir(&self.s).is_some();
+        if !running && have {
+            return;
+        }
+        let p = palette(ui);
+        let color = if running { p.accent } else { p.warn };
+        let mut retry = false;
+        egui::Frame::new()
+            .fill(color.gamma_multiply(0.12))
+            .stroke(Stroke::new(1.0_f32, color.gamma_multiply(0.45)))
+            .corner_radius(CornerRadius::same(8))
+            .inner_margin(Margin::symmetric(14, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if running {
+                    let mb = |b: u64| b as f64 / 1_048_576.0;
+                    let t = if total > 0 {
+                        format!(
+                            "Getting ffmpeg, first run only · {:.0} of {:.0} MB",
+                            mb(done),
+                            mb(total)
+                        )
+                    } else {
+                        format!("Getting ffmpeg, first run only · {:.0} MB", mb(done))
+                    };
+                    ui.label(RichText::new(t).color(p.ink));
+                    let f = if total > 0 {
+                        done as f32 / total as f32
+                    } else {
+                        0.0
+                    };
+                    ui.add(egui::ProgressBar::new(f).desired_height(4.0));
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("⚠").color(color).size(15.0));
+                        let msg = match &error {
+                            Some(e) => format!("Couldn't get ffmpeg: {e}"),
+                            None if tools::can_download() => "ffmpeg isn't set up yet.".to_string(),
+                            None => {
+                                "ffmpeg isn't installed. Install it with your package manager, \
+                                     or set its folder in Settings › Advanced."
+                                    .to_string()
+                            }
+                        };
+                        ui.label(RichText::new(msg).color(p.ink));
+                        if tools::can_download() {
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui.button("⬇  Get ffmpeg").clicked() {
+                                    retry = true;
+                                }
+                            });
+                        }
+                    });
+                }
+            });
+        if retry {
+            self.get_ffmpeg(ui.ctx());
+        }
+    }
+
     fn start(&mut self, ctx: &egui::Context) {
-        if self.url.trim().is_empty() {
+        if self.url.trim().is_empty() || !self.ffmpeg_ready() {
             return;
         }
         self.rows.clear();
@@ -473,7 +614,7 @@ impl App {
                             }
                         }
                     } else {
-                        let has_url = !self.url.trim().is_empty();
+                        let has_url = !self.url.trim().is_empty() && self.ffmpeg_ready();
                         let b = ui.add_enabled_ui(has_url, |ui| primary_button(ui, "⬇  Download", false));
                         if b.inner.clicked() {
                             go = true;
@@ -488,6 +629,7 @@ impl App {
                 ui.horizontal(|ui| {
                     for (tab, name) in [
                         (Tab::Downloads, "Downloads"),
+                        (Tab::Convert, "Convert"),
                         (Tab::Settings, "Settings"),
                         (Tab::Log, "Log"),
                         (Tab::About, "About"),
@@ -558,7 +700,20 @@ impl App {
                     item(ui, "Lyrics", if self.s.lyrics { "on" } else { "off" });
                     item(ui, "Folder", &self.s.outdir);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let (color, text) = if self.job.is_some() {
+                        let (color, text) = if self.conv_thread.is_some() {
+                            let n = self.conv.len();
+                            let done = self
+                                .conv
+                                .iter()
+                                .filter(|i| {
+                                    !matches!(
+                                        i.state,
+                                        convert::State::Waiting | convert::State::Working
+                                    )
+                                })
+                                .count();
+                            (p.violet, format!("Converting · {done} of {n}"))
+                        } else if self.job.is_some() {
                             let done = self.count(|s| *s == State::Done);
                             let n = self.rows.len();
                             let t = if n == 0 {
@@ -1287,6 +1442,7 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 10.0;
                 self.vitals(ui);
                 self.options_strip(ui);
+                self.setup_card(ui);
                 self.banner(ui);
                 if self.rows.is_empty() {
                     self.empty_state(ui);
@@ -1514,7 +1670,7 @@ impl App {
             ui,
             "⌨",
             "ytmusic-dl program",
-            "Leave empty to use the one next to this app, then PATH, then python -m ytmusic_dl.",
+            "Leave empty to use the one built into this app, then PATH, then python -m ytmusic_dl.",
             |ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.s.program)
@@ -1528,16 +1684,45 @@ impl App {
             ui,
             "🎞",
             "ffmpeg folder",
-            "Leave empty if ffmpeg is already on PATH.",
+            "Leave empty to use the built-in ffmpeg, or the one on PATH.",
             |ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.s.ffmpeg_dir)
                         .desired_width(260.0)
                         .margin(Margin::symmetric(8, 6))
-                        .hint_text("from PATH"),
+                        .hint_text("automatic"),
                 );
             },
         );
+        if tools::can_download() {
+            let running = self.setup.lock().map(|s| s.running).unwrap_or(false);
+            let desc = match tools::own_version() {
+                Some(d) => {
+                    format!("The app's own copy, downloaded {d}. Update to get the newest build.")
+                }
+                None => "Not downloaded yet.".to_string(),
+            };
+            let mut get = false;
+            setting(ui, "⬇", "Built-in ffmpeg", &desc, |ui| {
+                let label = if running {
+                    "Downloading…"
+                } else {
+                    "Update ffmpeg"
+                };
+                if ui
+                    .add_enabled(
+                        !running && self.job.is_none() && self.conv_thread.is_none(),
+                        egui::Button::new(label),
+                    )
+                    .clicked()
+                {
+                    get = true;
+                }
+            });
+            if get {
+                self.get_ffmpeg(ui.ctx());
+            }
+        }
         let current = if self.s.cookies_from_browser.is_empty() {
             "None".to_string()
         } else {
@@ -1700,6 +1885,7 @@ impl eframe::App for App {
         for ev in events {
             self.handle(ev);
         }
+        self.convert_poll(ctx);
         if self.s != self.saved {
             self.s.save();
             self.saved = self.s.clone();
@@ -1708,6 +1894,7 @@ impl eframe::App for App {
         self.status_bar(ctx);
         match self.tab {
             Tab::Downloads => self.downloads(ctx),
+            Tab::Convert => self.convert_page(ctx),
             Tab::Settings => self.settings_page(ctx),
             Tab::Log => self.log_page(ctx),
             Tab::About => self.about_page(ctx),
@@ -1752,6 +1939,19 @@ fn icon() -> egui::IconData {
 
 fn main() -> eframe::Result<()> {
     let url = std::env::args().nth(1).filter(|a| !a.trim().is_empty());
+    // `ytmusic-dl-gui --setup-ffmpeg`: get ffmpeg without opening a window (used by CI).
+    if url.as_deref() == Some("--setup-ffmpeg") {
+        match tools::download_ffmpeg(&|_, _| {}) {
+            Ok(d) => {
+                println!("{}", d.display());
+                std::process::exit(0)
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1)
+            }
+        }
+    }
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("ytmusic-dl")

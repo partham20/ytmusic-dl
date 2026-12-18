@@ -54,6 +54,12 @@ pub struct Settings {
     pub extra_args: String,
     /// "system", "dark" or "light".
     pub theme: String,
+    /// Convert page: target format, bitrate ("best" or kbps) and output folder (empty = <outdir>/Converted).
+    pub conv_format: String,
+    pub conv_bitrate: String,
+    pub conv_outdir: String,
+    /// Convert page: leave files that already exist in the output folder alone.
+    pub conv_skip_existing: bool,
 }
 
 impl Default for Settings {
@@ -78,6 +84,10 @@ impl Default for Settings {
             ffmpeg_dir: String::new(),
             extra_args: String::new(),
             theme: "system".into(),
+            conv_format: "mp3".into(),
+            conv_bitrate: "192".into(),
+            conv_outdir: String::new(),
+            conv_skip_existing: true,
         }
     }
 }
