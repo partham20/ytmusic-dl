@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 
+from . import events
 from .core import FORMATS, OptionError, Settings, archive_path, kbps
 
 LIST_TEMPLATE = "{list-name}/{list-position} - {artists} - {title}.{output-ext}"
@@ -34,7 +35,7 @@ def build_settings(s: Settings) -> dict:
         "cookie_file": s.cookies,
         "yt_dlp_args": yt_args,
         "threads": s.threads,
-        "log_level": "ERROR" if s.quiet else "INFO",
+        "log_level": "ERROR" if s.quiet or s.events else "INFO",
         "simple_tui": True,
     }
 
@@ -68,8 +69,45 @@ def download(s: Settings, log=print) -> int:
     if not songs:
         log("nothing found on Spotify for that link or text")
         return 1
+    if s.events:
+        for i, song in enumerate(songs, 1):
+            events.emit("start", **song_fields(song, i))
+        hook_progress(sp)
     results = sp.download_songs(songs)
     failed = [song.display_name for song, path in results if path is None]
     for name in failed:
         log(f"failed: {name}")
+    if s.events:
+        for i, (song, path) in enumerate(results, 1):
+            if path is None:
+                events.emit("error", id=song_fields(song, i)["id"], msg="download failed")
+            else:
+                events.emit("done", file=str(path), **song_fields(song, i))
     return 1 if failed else 0
+
+
+def song_fields(song, i: int) -> dict:
+    return {
+        "id": str(getattr(song, "song_id", None) or getattr(song, "url", None) or getattr(song, "display_name", i)),
+        "index": getattr(song, "list_position", None) or i,
+        "title": getattr(song, "name", None) or getattr(song, "display_name", ""),
+        "artist": getattr(song, "artist", "") or "",
+        "album": getattr(song, "album_name", "") or "",
+        "duration": getattr(song, "duration", None),
+    }
+
+
+def hook_progress(sp) -> None:
+    """Per-song percentages from spotDL's progress handler, where this spotDL version has one."""
+    ph = getattr(getattr(sp, "downloader", None), "progress_handler", None)
+    if ph is None or not hasattr(ph, "update_callback"):
+        return
+
+    def cb(tracker, message):
+        try:
+            song = tracker.song
+            events.emit("progress", id=song_fields(song, 0)["id"], percent=float(tracker.progress), status=str(message))
+        except Exception:  # never break a download over a progress line
+            pass
+
+    ph.update_callback = cb

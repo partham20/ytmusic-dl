@@ -1,0 +1,30 @@
+[package]
+name = "ytmusic-dl-gui"
+version = "0.1.0"
+edition = "2021"
+description = "Desktop app for YouTube Music / YouTube downloads with tags, cover art and lyrics (yt-dlp + ffmpeg underneath)"
+license = "MIT"
+
+[lib]
+name = "ytmd"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ytmusic-dl-gui"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+rfd = "0.15"
+lofty = "0.26"
+# rustls with the ring provider: no cmake/NASM/OpenSSL needed to build on Windows or Linux.
+ureq = { version = "3", default-features = false, features = ["json", "gzip", "rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "6"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

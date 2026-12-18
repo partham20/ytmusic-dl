@@ -102,3 +102,14 @@ def test_single_song_has_no_playlist_folder(playlist, tmp_path):
     with make_ydl(Settings("https://music.youtube.com/watch?v=id1", outdir=str(tmp_path), quiet=True, fmt="mp3"), enable_file_urls=True) as ydl:
         ydl.process_ie_result(song, download=True)
     assert [f.name for f in tmp_path.iterdir() if not f.name.startswith(".")] == ["Artist 1 - Song One.mp3"]
+
+
+def test_events_for_the_gui(playlist, tmp_path, capsys):
+    import json as _json
+    run(playlist, tmp_path, fmt="mp3", events=True)
+    evs = [_json.loads(l[len("@ytmd "):]) for l in capsys.readouterr().out.splitlines() if l.startswith("@ytmd ")]
+    kinds = [e["event"] for e in evs]
+    assert kinds.count("start") == 2 and kinds.count("done") == 2 and "progress" in kinds
+    done = [e for e in evs if e["event"] == "done"]
+    assert done[0]["title"] == "Song One" and done[0]["artist"] == "Artist 1" and done[0]["index"] == 1
+    assert done[0]["file"].endswith("001 - Artist 1 - Song One.mp3") and done[0]["album"] == "Test Album"

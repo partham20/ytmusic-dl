@@ -43,6 +43,7 @@ class Settings:
     spotify_client_id: str | None = None
     spotify_client_secret: str | None = None
     threads: int = 4
+    events: bool = False  # JSON progress lines on stdout, for the GUI
     extra: dict = field(default_factory=dict)  # raw yt-dlp options, win over ours
 
 

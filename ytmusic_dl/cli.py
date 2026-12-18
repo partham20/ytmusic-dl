@@ -25,6 +25,8 @@ def parse(argv=None, env=None) -> Settings:
     p.add_argument("--config", help="settings file (default: see --config-path)")
     p.add_argument("--config-path", action="store_true", help="print where the settings file is read from")
     p.add_argument("-q", "--quiet", action="store_true")
+    p.add_argument("--events", action="store_true",
+                   help="print JSON progress lines ('@ytmd {...}') on stdout, for front ends like the GUI")
     p.add_argument("-V", "--version", action="version", version=__version__)
     a = p.parse_args(argv)
     if a.config_path:
@@ -47,6 +49,7 @@ def parse(argv=None, env=None) -> Settings:
         cookies_from_browser=a.cookies_from_browser,
         quiet=a.quiet,
         threads=a.threads,
+        events=a.events,
         spotify_client_id=cfg["spotify"].get("client_id"),
         spotify_client_secret=cfg["spotify"].get("client_secret"),
     )

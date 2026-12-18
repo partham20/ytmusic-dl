@@ -26,6 +26,10 @@ ytmusic-dl "Anirudh - Hukum" -f flac          # plain text is searched on Spotif
 ytmusic-dl-gui                                # small window: link, format, bitrate, folder
 ```
 
+**Desktop app (Rust):** [`rust-gui/`](rust-gui/README.md) is a fuller window on top of this tool, with per-track
+progress and lyrics (LRCLIB, or Musixmatch with your own key). It runs `ytmusic-dl --events`, which prints
+one JSON line per track event (`@ytmd {...}`) for front ends.
+
 | Option | Meaning |
 |---|---|
 | `-f` | `mp3`, `m4a`/`aac`, `opus`, `ogg`, `flac`, `wav` (default `mp3`) |
@@ -35,6 +39,7 @@ ytmusic-dl-gui                                # small window: link, format, bitr
 | `--no-cover`, `--wide-cover` | skip cover art / keep YouTube's 16:9 thumbnail |
 | `--no-archive` | re-download tracks already fetched |
 | `--threads N` | Spotify: songs at once (default 4) |
+| `--events` | JSON progress lines on stdout, for front ends like the Rust GUI |
 
 Playlists land as `Name/001 - Artist - Title.mp3`, single songs as `Artist - Title.mp3`. An archive
 file in the output folder remembers finished tracks, so running the same command again only fetches
