@@ -15,7 +15,7 @@ no browser engine or runtime to install. Windows 11 style look with light and da
 
 ## Needs
 
-- `ytmusic-dl` itself: `pip install git+https://github.com/partham20/ytmusic-dl`
+- `ytmusic-dl` itself: `python -m pip install git+https://github.com/partham20/ytmusic-dl`
   (the app finds it next to itself, on PATH, or as `python -m ytmusic_dl`; or set the path in Settings › Advanced)
 - `ffmpeg` on PATH (Windows: `winget install Gyan.FFmpeg`), or its folder in Settings › Advanced
 

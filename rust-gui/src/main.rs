@@ -12,8 +12,12 @@ use ytmd::engine::{self, Event, Job};
 use ytmd::settings::{Settings, BITRATES, BROWSERS, FORMATS};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+#[cfg(windows)]
 const REINSTALL: &str =
-    "pip install --force-reinstall --no-deps git+https://github.com/partham20/ytmusic-dl";
+    "python -m pip install --force-reinstall --no-deps git+https://github.com/partham20/ytmusic-dl";
+#[cfg(not(windows))]
+const REINSTALL: &str =
+    "python3 -m pip install --force-reinstall --no-deps git+https://github.com/partham20/ytmusic-dl";
 
 #[derive(Clone, PartialEq)]
 enum State {

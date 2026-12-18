@@ -267,7 +267,7 @@ pub fn start(
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && s.program.trim().is_empty() => {
             spawn(s, url, true).map_err(|_| {
-                "Couldn't find ytmusic-dl. Install it with: pip install git+https://github.com/partham20/ytmusic-dl \
+                "Couldn't find ytmusic-dl. Install it with: python -m pip install git+https://github.com/partham20/ytmusic-dl \
                  (or set its path in Settings)."
                     .to_string()
             })?
