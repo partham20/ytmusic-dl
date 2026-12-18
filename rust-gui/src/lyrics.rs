@@ -22,14 +22,21 @@ pub struct Found {
 }
 
 fn agent() -> ureq::Agent {
+    http(Some(Duration::from_secs(15)))
+}
+
+/// An HTTPS client; `timeout` limits each whole call (None for big downloads).
+pub(crate) fn http(timeout: Option<Duration>) -> ureq::Agent {
     static TLS: std::sync::Once = std::sync::Once::new();
     TLS.call_once(|| {
-        // ring builds everywhere without cmake/NASM; post-quantum key exchange isn't needed for lyrics.
+        // ring builds everywhere without cmake/NASM; post-quantum key exchange isn't needed here.
         #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
     ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(15)))
+        .timeout_global(timeout)
+        .timeout_connect(Some(Duration::from_secs(20)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
         .user_agent(UA)
         .build()

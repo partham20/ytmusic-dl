@@ -2,9 +2,9 @@ name: rust-gui
 
 on:
   push:
-    paths: ["rust-gui/**", "ytmusic_dl/**", ".github/workflows/rust-gui.yml"]
+    paths: ["rust-gui/**", "ytmusic_dl/**", "packaging/**", "pyproject.toml", ".github/workflows/rust-gui.yml"]
   pull_request:
-    paths: ["rust-gui/**", "ytmusic_dl/**", ".github/workflows/rust-gui.yml"]
+    paths: ["rust-gui/**", "ytmusic_dl/**", "packaging/**", "pyproject.toml", ".github/workflows/rust-gui.yml"]
   workflow_dispatch:
 
 jobs:
@@ -29,9 +29,70 @@ jobs:
       - run: cargo test
       - run: cargo build --release
       - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
         with:
-          name: ytmusic-dl-gui-${{ runner.os }}
-          path: |
-            rust-gui/target/release/ytmusic-dl-gui
-            rust-gui/target/release/ytmusic-dl-gui.exe
+          name: ytmusic-dl-gui-Linux
+          path: rust-gui/target/release/ytmusic-dl-gui
+          if-no-files-found: error
+
+      # Windows: ship everything in one folder, so nothing else needs installing:
+      #   ytmusic-dl-gui.exe
+      #   engine\ytmusic-dl.exe (+ _internal)   standalone ytmusic-dl, no Python needed
+      #   engine\deno.exe                       JavaScript runtime yt-dlp uses for YouTube
+      # ffmpeg isn't shipped: the app downloads the latest build on first run (checksum checked).
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: "3.12"
+      - name: Build the standalone ytmusic-dl
+        if: runner.os == 'Windows'
+        working-directory: .
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller .
+          pyinstaller --noconfirm --log-level WARN --name ytmusic-dl --onedir --console `
+            --distpath build\dist --workpath build\work --specpath build `
+            --collect-data spotdl --collect-data ytmusicapi --collect-data pykakasi --collect-data yt_dlp_ejs `
+            --collect-submodules spotdl --collect-submodules yt_dlp `
+            packaging\ytmusic-dl.py
+          New-Item -ItemType Directory -Force bundle | Out-Null
+          Copy-Item rust-gui\target\release\ytmusic-dl-gui.exe bundle\
+          Move-Item build\dist\ytmusic-dl bundle\engine
+      - name: Add deno
+        if: runner.os == 'Windows'
+        working-directory: .
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip -OutFile deno.zip
+          Expand-Archive deno.zip bundle\engine
+          Copy-Item packaging\THIRD-PARTY.txt bundle\
+      - name: Check the bundle, and the first-run ffmpeg download
+        if: runner.os == 'Windows'
+        working-directory: bundle
+        shell: pwsh
+        run: |
+          engine\ytmusic-dl.exe --version
+          engine\deno.exe --version
+          $p = Start-Process .\ytmusic-dl-gui.exe -ArgumentList '--setup-ffmpeg' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "ffmpeg setup failed ($($p.ExitCode))" }
+          $ff = "$env:LOCALAPPDATA\ytmusic-dl-gui\data\ffmpeg"
+          Get-Content "$ff\SOURCE.txt"
+          & "$ff\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
+          "FF=$ff" | Out-File -Append $env:GITHUB_ENV
+      - name: Try one real download (information only)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        working-directory: bundle
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:FF;$PWD\engine;$env:PATH"
+          engine\ytmusic-dl.exe --no-archive -f m4a -o "$env:RUNNER_TEMP\out" "https://www.youtube.com/watch?v=JvM1Ro049RY"
+          Get-ChildItem -Recurse "$env:RUNNER_TEMP\out" | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: ytmusic-dl-gui-Windows
+          path: bundle
           if-no-files-found: error

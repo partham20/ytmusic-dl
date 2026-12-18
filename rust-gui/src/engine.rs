@@ -66,8 +66,16 @@ fn exe(name: &str) -> String {
     }
 }
 
-/// How to start ytmusic-dl: the path in Settings, else next to this app, else on PATH.
-/// `fallback` is `python -m ytmusic_dl`, used when no `ytmusic-dl` program is found.
+/// The `engine` folder shipped with the Windows build: a standalone ytmusic-dl
+/// (no Python needed) plus deno, always the version this app was built with.
+pub fn bundle_dir() -> Option<PathBuf> {
+    exe_dir()
+        .map(|d| d.join("engine"))
+        .filter(|d| d.join(exe("ytmusic-dl")).is_file())
+}
+
+/// How to start ytmusic-dl: the path in Settings, else the bundled engine, else next to
+/// this app, else on PATH. `fallback` is `python -m ytmusic_dl`, used when none is found.
 pub fn program(s: &Settings, fallback: bool) -> (PathBuf, Vec<String>) {
     if fallback {
         let py = if cfg!(windows) { "python" } else { "python3" };
@@ -75,6 +83,9 @@ pub fn program(s: &Settings, fallback: bool) -> (PathBuf, Vec<String>) {
     }
     if !s.program.trim().is_empty() {
         return (PathBuf::from(s.program.trim()), vec![]);
+    }
+    if let Some(d) = bundle_dir() {
+        return (d.join(exe("ytmusic-dl")), vec![]);
     }
     if let Some(p) = exe_dir()
         .map(|d| d.join(exe("ytmusic-dl")))
@@ -233,8 +244,15 @@ fn spawn(s: &Settings, url: &str, fallback: bool) -> std::io::Result<Child> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if !s.ffmpeg_dir.trim().is_empty() {
-        let mut paths = vec![PathBuf::from(s.ffmpeg_dir.trim())];
+    // Put the ffmpeg to use (Settings, the app's own, bundled, PATH) and the bundled deno ahead of PATH.
+    let mut paths = Vec::new();
+    if let Some(d) = crate::tools::ffmpeg_dir(s) {
+        paths.push(d);
+    }
+    if let Some(d) = bundle_dir() {
+        paths.push(d);
+    }
+    if !paths.is_empty() {
         paths.extend(std::env::split_paths(
             &std::env::var_os("PATH").unwrap_or_default(),
         ));
@@ -267,7 +285,7 @@ pub fn start(
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && s.program.trim().is_empty() => {
             spawn(s, url, true).map_err(|_| {
-                "Couldn't find ytmusic-dl. Install it with: pip install git+https://github.com/partham20/ytmusic-dl \
+                "Couldn't find ytmusic-dl. Install it with: python -m pip install git+https://github.com/partham20/ytmusic-dl \
                  (or set its path in Settings)."
                     .to_string()
             })?

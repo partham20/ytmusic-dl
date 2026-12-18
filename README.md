@@ -78,3 +78,8 @@ pip install -e .[test] && pytest
 
 The end-to-end tests run the real yt-dlp + ffmpeg pipeline on a fake playlist built from local files;
 Spotify is tested with spotDL stubbed out. No network needed.
+
+## Versions
+
+Bump `version` in `pyproject.toml` and `__version__` in `ytmusic_dl/__init__.py` with every change,
+so `python -m pip install -U git+https://github.com/partham20/ytmusic-dl` picks up new code.

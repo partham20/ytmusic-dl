@@ -1,0 +1,12 @@
+ytmusic-dl-gui for Windows ships these programs in the "engine" folder:
+
+- ytmusic-dl (this project) frozen with PyInstaller, with Python, yt-dlp, spotDL,
+  mutagen and their dependencies. Each keeps its own license.
+  https://github.com/partham20/ytmusic-dl
+- Deno (MIT license), the JavaScript runtime yt-dlp uses for YouTube.
+  https://github.com/denoland/deno
+
+On first run the app downloads FFmpeg (GPL v3 build from yt-dlp/FFmpeg-Builds,
+https://github.com/yt-dlp/FFmpeg-Builds) into %LOCALAPPDATA%\ytmusic-dl-gui\data\ffmpeg,
+checks it against the release's published SHA-256, and keeps its LICENSE.txt there.
+Settings › Advanced › Update ffmpeg fetches the newest build again.
