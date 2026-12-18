@@ -6,9 +6,11 @@ import os
 import re
 
 from yt_dlp import YoutubeDL
+from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
 from yt_dlp.postprocessor.metadataparser import MetadataParserPP
 
+from . import events
 from .core import FORMATS, Settings, archive_path, kbps
 
 # Playlists and albums get their own folder and a 001 number; single songs don't.
@@ -74,8 +76,38 @@ def build_options(s: Settings) -> dict:
         opts["cookiefile"] = s.cookies
     if s.cookies_from_browser:
         opts["cookiesfrombrowser"] = (s.cookies_from_browser,)
+    if s.events:
+        opts.update(quiet=True, noprogress=True, no_warnings=True, progress_hooks=[ProgressEvents()])
     opts.update(s.extra)
     return opts
+
+
+class ProgressEvents:
+    """yt-dlp progress hook -> "start" once per track, then "progress" (at most every 1%)."""
+
+    def __init__(self):
+        self.last = {}
+
+    def __call__(self, d):
+        info = d.get("info_dict") or {}
+        tid = str(info.get("id") or "")
+        if tid not in self.last:
+            self.last[tid] = -1.0
+            events.emit("start", **events.track(info))
+        total = d.get("total_bytes") or d.get("total_bytes_estimate")
+        done = d.get("downloaded_bytes") or 0
+        pct = 100.0 if d.get("status") == "finished" else (100.0 * done / total if total else 0.0)
+        if pct - self.last[tid] >= 1.0 or d.get("status") == "finished":
+            self.last[tid] = pct
+            events.emit("progress", id=tid, percent=round(pct, 1), speed=d.get("speed"), eta=d.get("eta"))
+
+
+class DoneEventPP(PostProcessor):
+    """Runs after the file is in its final place: tells the front end where it is."""
+
+    def run(self, info):
+        events.emit("done", file=info.get("filepath"), **events.track(info))
+        return [], info
 
 
 class SquareCoverPP(FFmpegPostProcessor):
@@ -96,6 +128,8 @@ def make_ydl(s: Settings, **extra) -> YoutubeDL:
     ydl = YoutubeDL({**build_options(s), **extra})
     if s.cover and FORMATS[s.fmt.lower()][3] and s.square_cover:
         ydl.add_post_processor(SquareCoverPP(ydl), when="before_dl")  # runs after the jpg conversion
+    if s.events:
+        ydl.add_post_processor(DoneEventPP(ydl), when="after_move")
     return ydl
 
 

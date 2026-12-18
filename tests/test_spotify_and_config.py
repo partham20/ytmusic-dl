@@ -75,3 +75,31 @@ def test_config_file_and_env(tmp_path):
     s = parse(["Anirudh - Hukum", "--config", str(f)], env={})
     assert (s.fmt, s.spotify_client_id) == ("opus", "fileid")
     assert parse(["x", "-f", "mp3", "--config", str(f)], env={}).fmt == "mp3"  # flag beats file
+
+
+def test_spotify_events_for_the_gui(monkeypatch, tmp_path, capsys):
+    import json
+
+    class Song:
+        def __init__(self, n, i):
+            self.display_name, self.name, self.artist, self.album_name = f"X - {n}", n, "X", "Alb"
+            self.song_id, self.list_position, self.duration = f"sp{i}", i, 200
+
+    class FakeSpotdl:
+        def __init__(self, **kw):
+            pass
+
+        def search(self, q):
+            return [Song("A", 1), Song("B", 2)]
+
+        def download_songs(self, songs):
+            return [(songs[0], tmp_path / "a.mp3"), (songs[1], None)]
+
+    import spotdl
+    monkeypatch.setattr(spotdl, "Spotdl", FakeSpotdl)
+    s = Settings("https://open.spotify.com/album/x", outdir=str(tmp_path), events=True)
+    core.download(s, log=lambda m: None)
+    evs = [json.loads(l[6:]) for l in capsys.readouterr().out.splitlines() if l.startswith("@ytmd ")]
+    assert [e["event"] for e in evs] == ["start", "start", "done", "error"]
+    assert evs[2]["file"].endswith("a.mp3") and evs[2]["title"] == "A" and evs[2]["duration"] == 200
+    assert parse(["x", "--events"], env={}).events is True
